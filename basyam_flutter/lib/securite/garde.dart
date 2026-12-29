@@ -57,7 +57,13 @@ class Garde {
 
   void rafraichir() => _analyseur = Analyseur(listes.services.map((s) => s.domaine));
 
-  Analyse analyser(String adresse) => _analyseur.analyser(hoteDe(adresse));
+  Analyse analyser(String adresse) {
+    final origine = originaleTraduction(adresse);
+    if (origine == null) return _analyseur.analyser(hoteDe(adresse));
+    // Une traduction hérite du risque du site, jamais de sa mention officielle.
+    final a = _analyseur.analyser(hoteDe(origine));
+    return a.verdict == Verdict.fraude || a.verdict == Verdict.suspect ? a : Analyse(hoteDe(adresse), Verdict.inconnu);
+  }
 
   ServiceOfficiel? service(String? domaine) =>
       listes.services.where((s) => normaliserHote(s.domaine) == domaine).firstOrNull;
@@ -83,6 +89,14 @@ class Garde {
     }
     final uri = Uri.tryParse(adresse);
     if (uri == null) return Decision(Mesure.refuser, adresse);
+
+    if (originaleTraduction(adresse) case final origine?) {
+      final d = evaluer(origine, cadrePrincipal: cadrePrincipal);
+      if (d.arrete) return d;
+      return uri.scheme == 'https'
+          ? Decision(Mesure.autoriser, adresse, analyse: analyser(adresse))
+          : Decision(Mesure.securiser, _enHttps(uri), analyse: analyser(adresse));
+    }
 
     final analyse = _analyseur.analyser(uri.host);
     if (analyse.hote.isEmpty) return Decision(Mesure.refuser, adresse);

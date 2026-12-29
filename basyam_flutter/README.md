@@ -1,4 +1,4 @@
-# Basyam 2.2
+# Basyam 2.3
 
 Navigateur du Burkina Faso, base Flutter (Android, Linux, Windows, macOS, iOS).
 Moteur de rendu : Android System WebView (Chromium), WebKitGTK sous Linux, WebView2 (Edge) sous Windows.
@@ -20,8 +20,8 @@ il faut d'abord les désinstaller.
 
 ## Linux
 
-- Paquet prêt : `Basyam-v2.2.0-linux-amd64.deb` (Ubuntu 22.04 ou plus récent, Debian 12 ou plus récent).
-- Sans droits administrateur : décompresser `Basyam-v2.2.0-linux-x64.tar.xz`, puis lancer `./Basyam/installer.sh`.
+- Paquet prêt : `Basyam-v2.3.0-linux-amd64.deb` (Ubuntu 22.04 ou plus récent, Debian 12 ou plus récent).
+- Sans droits administrateur : décompresser `Basyam-v2.3.0-linux-x64.tar.xz`, puis lancer `./Basyam/installer.sh`.
   Ce script met aussi à jour une version déjà installée dans `~/.local/share/Basyam`.
 - Recompiler : `flutter build linux --release`.
 

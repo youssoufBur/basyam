@@ -57,6 +57,9 @@ abstract interface class MoteurWeb {
   Future<void> bloquer({required bool traceurs, required Iterable<String> interdits});
   Future<void> gelerFormulaires();
 
+  /// Fenêtre d'impression du système (papier ou PDF).
+  Future<void> imprimer();
+
   /// Image de la page affichée, ou null.
   Future<Uint8List?> capture();
 

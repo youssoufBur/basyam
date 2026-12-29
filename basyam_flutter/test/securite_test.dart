@@ -147,6 +147,24 @@ void main() {
       garde.accepterRisque('impots-gov-bf.com');
       expect(e('https://impots-gov-bf.com'), Mesure.autoriser);
     });
+    test('traduction : le site d’origine reste contrôlé', () {
+      expect(originaleTraduction('https://www-a--b-bf.translate.goog/x?y=1&_x_tr_sl=auto&_x_tr_tl=fr'), 'https://www.a-b.bf/x?y=1');
+      expect(originaleTraduction('https://translate.google.com/translate?sl=auto&tl=fr&u=https%3A%2F%2Fa.bf%2Fx%3Fy%3D1'), 'https://a.bf/x?y=1');
+      expect(originaleTraduction('https://translate.goog.evil.com/'), null);
+      expect(originaleTraduction('https://translate.google.com/'), null);
+      final g = Garde(GestionnaireListes(CoffreMemoire(), serveur: ''));
+      expect(g.evaluer('https://en-wikipedia-org.translate.goog/wiki/Ouaga?_x_tr_tl=fr').action, Mesure.autoriser);
+      for (final u in ['https://impots--gov--bf-com.translate.goog/', 'https://translate.google.com/translate?tl=fr&u=impots-gov-bf.com']) {
+        final d = g.evaluer(u);
+        expect((d.action, hoteDe(d.adresse)), (Mesure.avertir, 'impots-gov-bf.com'), reason: u);
+      }
+      // Jamais présentée comme un service officiel, ni prise pour une imitation.
+      const officiel = 'https://impots-gov-bf.translate.goog/';
+      expect((g.evaluer(officiel).action, g.analyser(officiel).verdict), (Mesure.autoriser, Verdict.inconnu));
+      expect(g.evaluer('https://translate.google.com/translate?u=javascript:alert(1)').action, isNot(Mesure.autoriser));
+      g.modeStrict = true;
+      expect(g.evaluer('https://en-wikipedia-org.translate.goog/').action, Mesure.nonValide);
+    });
     test('mode sites validés', () {
       final s = Garde(GestionnaireListes(CoffreMemoire(), serveur: ''), modeStrict: true, valides: {'ujkz.bf'});
       expect(s.evaluer('https://google.com').action, Mesure.nonValide);

@@ -245,6 +245,12 @@ class PageReglages extends StatelessWidget {
         _choix(context, t('Thème', 'Theme'), nav.theme,
             {'system': t('Comme l’appareil', 'Same as device'), 'light': t('Clair', 'Light'), 'dark': t('Sombre', 'Dark')}, (v) => nav.regler(theme: v)),
         _choix(context, t('Langue', 'Language'), nav.langue, const {'fr': 'Français', 'en': 'English'}, (v) => nav.regler(langue: v)),
+        if (MediaQuery.sizeOf(context).width > 700)
+          SwitchListTile(
+            value: nav.barreFavoris,
+            onChanged: (v) => nav.regler(barreFavoris: v),
+            title: Text(t('Afficher la barre de favoris', 'Show bookmarks bar')),
+          ),
         _Section(t('Recherche', 'Search')),
         _choix(context, t('Moteur de recherche', 'Search engine'), nav.recherche, {for (final m in moteursRecherche.keys) m: m},
             (v) => nav.regler(recherche: v)),
@@ -332,18 +338,15 @@ class PageSecurite extends StatelessWidget {
 }
 
 /// Détails du site, ouverts depuis l'icône de sécurité.
-void feuilleSite(BuildContext context, Navigateur nav, Onglet o) {
+/// Sur grand écran, bulle placée sous la barre d'adresse ([ancre]).
+void feuilleSite(BuildContext context, Navigateur nav, Onglet o, {Rect? ancre}) {
   final c = Teintes.de(context), a = o.analyse;
   final (icone, couleur, libelle) = signalSecurite(o, c);
   final service = a?.verdict == Verdict.officiel ? nav.garde.service(a?.officiel) : null;
   final hote = hoteDe(o.url), uni = enUnicode(hote);
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    constraints: const BoxConstraints(maxWidth: 560),
-    builder: (context) => SafeArea(
+  Widget details(BuildContext context) => SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        padding: EdgeInsets.fromLTRB(20, ancre == null ? 0 : 20, 20, ancre == null ? 20 : 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Row(children: [
             Icon(icone, size: 32, color: couleur),
@@ -382,6 +385,29 @@ void feuilleSite(BuildContext context, Navigateur nav, Onglet o) {
             },
           ),
         ]),
+      ),
+    );
+  if (ancre == null) {
+    showModalBottomSheet<void>(
+        context: context, isScrollControlled: true, constraints: const BoxConstraints(maxWidth: 560), builder: details);
+    return;
+  }
+  showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: t('Fermer', 'Close'),
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 80),
+    transitionBuilder: (_, a, _, enfant) => FadeTransition(opacity: a, child: enfant),
+    pageBuilder: (context, _, _) => Align(
+      alignment: Alignment.topLeft,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(ancre.left, ancre.bottom + 6, 16, 16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Material(
+              color: c.barre, elevation: 8, borderRadius: BorderRadius.circular(14), clipBehavior: Clip.antiAlias, child: details(context)),
+        ),
       ),
     ),
   );

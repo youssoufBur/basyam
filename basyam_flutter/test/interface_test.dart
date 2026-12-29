@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:basyam/main.dart';
 import 'package:basyam/navigateur.dart';
 import 'package:basyam/securite/registre.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:basyam/ui/panneaux.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'faux_moteur.dart';
@@ -231,7 +233,48 @@ void main() {
     nav.nouvelOnglet(url: 'https://lefaso.net');
     nav.activer(nav.onglets[1]);
     await tester.pumpAndSettle();
+    // Plus de barre latérale : tout passe par le menu.
+    expect(find.text('Réglages'), findsNothing);
+    nav.basculerFavori('https://lefaso.net', 'Lefaso.net');
+    nav.basculerFavori('https://ujkz.bf', 'Université Joseph KI-ZERBO');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('favori-https://ujkz.bf')), findsOneWidget);
     await capture(tester, 'bureau_officiel');
+    await tester.tap(find.byKey(const Key('icone-securite')));
+    await tester.pumpAndSettle();
+    expect(find.text('Signaler ce site'), findsOneWidget);
+    await capture(tester, 'bureau_site');
+    await tester.tapAt(const Offset(1200, 700));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('menu')));
+    await tester.pumpAndSettle();
+    for (final s in ['Services de l’État', 'Favoris', 'Historique', 'Téléchargements', 'État de la protection', 'Réglages']) {
+      expect(find.text(s), findsOneWidget, reason: s);
+    }
+    await capture(tester, 'bureau_menu');
+    await tester.tap(find.text('Barre de favoris'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('favori-https://ujkz.bf')), findsNothing);
+    nav.regler(barreFavoris: true);
+    await tester.pumpAndSettle();
+    // La saisie s'ouvre à la place exacte de la barre d'adresse.
+    final place = tester.getTopLeft(find.byKey(const Key('icone-securite')));
+    await tester.tap(find.byKey(const Key('omnibox')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('champ-adresse')), 'fas');
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byKey(const Key('champ-adresse'))).dy, closeTo(place.dy, 12));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await capture(tester, 'bureau_saisie');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(nav.actif.url, contains('lefaso.net'));
+    nav.nouvelOnglet(prive: true);
+    await tester.pumpAndSettle();
+    await capture(tester, 'bureau_prive');
+    nav.fermer(nav.actif);
     nav.regler(theme: 'dark');
     nav.aller('gov.bf.paiement-securise.com');
     await tester.pumpAndSettle();
@@ -239,6 +282,74 @@ void main() {
     nav.activer(nav.onglets.first);
     await tester.pumpAndSettle();
     await capture(tester, 'bureau_accueil_sombre');
+    await finir(tester);
+  });
+
+  testWidgets('bureau : traduction et menu d’onglet', (tester) async {
+    final nav = await lancer(tester, bureau);
+    nav.aller('https://lefaso.net');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Traduire la page'));
+    await tester.pumpAndSettle();
+    await capture(tester, 'bureau_traduire');
+    await tester.tap(find.text('Dioula'));
+    await tester.pumpAndSettle();
+    expect(find.text('Voir l’original'), findsOneWidget);
+    await capture(tester, 'bureau_traduite');
+    await tester.tap(find.text('Voir l’original'));
+    await tester.pumpAndSettle();
+    expect(nav.actif.url, 'https://lefaso.net');
+    await tester.tap(find.text('Titre de lefaso.net').first, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await capture(tester, 'bureau_menu_onglet');
+    await tester.tap(find.text('Dupliquer'));
+    await tester.pumpAndSettle();
+    expect(nav.onglets.length, 2);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(nav.actif, nav.onglets.first);
+    await finir(tester);
+  });
+
+  // La fenêtre change de taille, avec chaque écran ouvert : rien ne déborde.
+  testWidgets('toutes les largeurs, tous les écrans', (tester) async {
+    final nav = await lancer(tester, bureau);
+    for (var i = 0; i < 14; i++) {
+      nav.basculerFavori('https://site$i.bf', 'Un site au titre assez long $i');
+      nav.nouvelOnglet(url: 'https://site$i.bf/page');
+    }
+    await tester.pumpAndSettle();
+    final nav2 = tester.state<NavigatorState>(find.byType(Navigator).first);
+    for (final l in [320.0, 412.0, 560.0, 699.0, 701.0, 768.0, 900.0, 1024.0, 1366.0, 2560.0]) {
+      tester.view.physicalSize = Size(l, l < 700 ? 640 : 560) * 2;
+      await tester.pumpAndSettle();
+      nav.traduire(nav.actif, 'fr');
+      await tester.pumpAndSettle();
+      nav.voirOriginal(nav.actif);
+      await tester.pumpAndSettle();
+      nav.accueil(nav.actif);
+      await tester.pumpAndSettle();
+      nav.aller('impots-gov-bf.com');
+      await tester.pumpAndSettle();
+      nav.aller('https://lefaso.net');
+      await tester.pumpAndSettle();
+      for (final p in Panneau.values) {
+        ouvrirPanneau(nav2.context, p);
+        await tester.pumpAndSettle();
+        nav2.pop();
+        await tester.pumpAndSettle();
+      }
+      for (final k in ['menu', 'omnibox', 'icone-securite']) {
+        await tester.tap(find.byKey(Key(k)));
+        await tester.pumpAndSettle();
+        nav2.pop();
+        await tester.pumpAndSettle();
+      }
+    }
     await finir(tester);
   });
 

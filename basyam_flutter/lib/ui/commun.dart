@@ -88,7 +88,7 @@ class PorteeNav extends InheritedNotifier<Navigateur> {
 /// Par défaut, seul un logo déjà présent sur l'appareil est utilisé. Avec
 /// [demander], il est demandé une fois au site (raccourcis de l'accueil).
 class Pastille extends StatelessWidget {
-  const Pastille(this.url, {super.key, this.taille = 40, this.icone, this.nom = '', this.demander = false});
+  const Pastille(this.url, {super.key, this.taille = 40, this.icone, this.nom = '', this.demander = false, this.nue = false});
   final String url;
   final double taille;
   final IconData? icone;
@@ -96,6 +96,9 @@ class Pastille extends StatelessWidget {
   /// Nom affiché : son initiale remplace un logo absent.
   final String nom;
   final bool demander;
+
+  /// Logo seul, sans rond blanc : onglets et barre de favoris.
+  final bool nue;
 
   static const _couleurs = [
     Color(0xFF4B4DDB), Color(0xFF8B3CF0), Color(0xFF0E7FB8), Color(0xFF14724A), Color(0xFFB0476A), Color(0xFF9A5B00),
@@ -110,6 +113,14 @@ class Pastille extends StatelessWidget {
       builder: (context, r) {
         final image = r.data;
         if (image == null) return _initiale(context);
+        if (nue) {
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: Image.memory(image,
+                width: taille, height: taille, fit: BoxFit.contain, filterQuality: FilterQuality.medium,
+                gaplessPlayback: true, errorBuilder: (context, _, _) => _initiale(context)),
+          );
+        }
         // Fond blanc dans les deux thèmes : beaucoup de logos sont sombres.
         return Container(
           width: taille,

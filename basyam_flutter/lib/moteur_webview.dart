@@ -247,6 +247,9 @@ f();new MutationObserver(f).observe(document.documentElement,{childList:true,sub
 document.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation()},true)})()'''));
 
   @override
+  Future<void> imprimer() => _essayer('impression', () => _c.runJavaScript('window.print()'));
+
+  @override
   Future<Uint8List?> capture() async {
     if (_ferme) return null;
     try {

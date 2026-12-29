@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -129,7 +130,7 @@ class _PageNavigateurState extends State<PageNavigateur> {
       Affichage.erreur => o.erreurPage!.url,
       _ => '',
     };
-    ouvrirSaisie(context, nav, o, initial: initial);
+    ouvrirSaisie(context, nav, o, initial: initial, ancre: _bureau ? _placeOmnibox : null);
   }
 
   void _chercherDansPage() => setState(() {
@@ -147,6 +148,51 @@ class _PageNavigateurState extends State<PageNavigateur> {
     _rechercheDans?.moteur?.finRecherche();
     setState(() => _rechercheDans = null);
   }
+
+  void _imprimer() {
+    final o = nav.actif;
+    if (o.affichage == Affichage.page) o.moteur?.imprimer();
+  }
+
+  Future<void> _traduire() async {
+    final o = nav.actif, c = Teintes.de(context);
+    if (!nav.peutTraduire(o)) return;
+    final vers = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(t('Traduire cette page', 'Translate this page')),
+        content: SizedBox(
+          width: 420,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final e in languesTraduction.entries)
+                ChoiceChip(
+                  label: Text(e.value), selected: e.key == nav.langueTraduction, showCheckmark: false,
+                  onSelected: (_) => Navigator.pop(context, e.key),
+                ),
+            ]),
+            const SizedBox(height: 16),
+            Text(
+                t('L’adresse de la page est envoyée à Google, qui la traduit. Une page qui demande votre compte ne pourra pas être traduite.',
+                    'The page address is sent to Google, which translates it. A page that needs your account cannot be translated.'),
+                style: TextStyle(fontSize: 13, height: 1.45, color: c.discret)),
+          ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(t('Annuler', 'Cancel')))],
+      ),
+    );
+    if (vers != null) nav.traduire(o, vers);
+  }
+
+  void _basculerBarre() => nav.regler(barreFavoris: !nav.barreFavoris);
+
+  void _zoomer(int Function(int) f) {
+    final o = nav.actif;
+    if (o.affichage == Affichage.page) nav.zoomer(o, f(o.zoom).clamp(50, 200));
+  }
+
+  void _decaler(int d) => nav.activer(nav.onglets[(nav.onglets.indexOf(nav.actif) + d) % nav.onglets.length]);
 
   Future<void> _telechargements() async {
     if (!await Plateforme.voirTelechargements() && mounted) {
@@ -191,8 +237,33 @@ class _PageNavigateurState extends State<PageNavigateur> {
         const SingleActivator(LogicalKeyboardKey.f5): () => nav.recharger(nav.actif),
         const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): () => nav.reculer(nav.actif),
         const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): () => nav.avancer(nav.actif),
-        const SingleActivator(LogicalKeyboardKey.tab, control: true): () =>
-            nav.activer(nav.onglets[(nav.onglets.indexOf(nav.actif) + 1) % nav.onglets.length]),
+        const SingleActivator(LogicalKeyboardKey.tab, control: true): () => _decaler(1),
+        const SingleActivator(LogicalKeyboardKey.tab, control: true, shift: true): () => _decaler(-1),
+        const SingleActivator(LogicalKeyboardKey.keyT, control: true, shift: true): nav.rouvrir,
+        if (Plateforme.estBureau) const SingleActivator(LogicalKeyboardKey.keyP, control: true): _imprimer,
+        // Ctrl+1 à 8 : cet onglet ; Ctrl+9 : le dernier. Lu sur la position des
+        // touches, pour marcher aussi sur un clavier AZERTY.
+        for (final (i, k) in const [
+          PhysicalKeyboardKey.digit1, PhysicalKeyboardKey.digit2, PhysicalKeyboardKey.digit3, PhysicalKeyboardKey.digit4,
+          PhysicalKeyboardKey.digit5, PhysicalKeyboardKey.digit6, PhysicalKeyboardKey.digit7, PhysicalKeyboardKey.digit8,
+          PhysicalKeyboardKey.digit9,
+        ].indexed)
+          _TouchePhysique(k): () {
+            final n = nav.onglets.length;
+            if (i == 8 || i < n) nav.activer(nav.onglets[i == 8 ? n - 1 : i]);
+          },
+        const SingleActivator(LogicalKeyboardKey.keyD, control: true): () {
+          final o = nav.actif;
+          if (o.affichage == Affichage.page) nav.basculerFavori(o.url, o.titre);
+        },
+        const SingleActivator(LogicalKeyboardKey.keyH, control: true): () => ouvrirPanneau(context, Panneau.historique),
+        const SingleActivator(LogicalKeyboardKey.keyJ, control: true): _telechargements,
+        const SingleActivator(LogicalKeyboardKey.keyB, control: true, shift: true): _basculerBarre,
+        const CharacterActivator('+', control: true): () => _zoomer((z) => z + 10),
+        const CharacterActivator('-', control: true): () => _zoomer((z) => z - 10),
+        const SingleActivator(LogicalKeyboardKey.numpadAdd, control: true): () => _zoomer((z) => z + 10),
+        const SingleActivator(LogicalKeyboardKey.numpadSubtract, control: true): () => _zoomer((z) => z - 10),
+        const SingleActivator(LogicalKeyboardKey.digit0, control: true): () => _zoomer((_) => 100),
         const SingleActivator(LogicalKeyboardKey.escape): () {
           if (_rechercheDans != null) _finRecherche();
         },
@@ -200,9 +271,23 @@ class _PageNavigateurState extends State<PageNavigateur> {
 
   // ---- Grand écran ----
 
+  static final _themePrive = themeBasyam(Brightness.dark);
+  final _cleOmnibox = GlobalKey();
+
+  bool get _bureau => MediaQuery.sizeOf(context).width > 700;
+
+  /// Sur grand écran, la barre d'un onglet privé est sombre dans les deux thèmes.
+  Teintes _teintes(Onglet o) => o.prive && _bureau ? Teintes.sombre : Teintes.de(context);
+
+  /// Place de la barre d'adresse : la saisie et la bulle du site s'y accrochent.
+  Rect? get _placeOmnibox {
+    final b = _cleOmnibox.currentContext?.findRenderObject();
+    return b is RenderBox && b.hasSize ? b.localToGlobal(Offset.zero) & b.size : null;
+  }
+
   Widget _large(Onglet o) {
-    final c = Teintes.de(context);
-    return Scaffold(
+    final c = _teintes(o);
+    final fenetre = Scaffold(
       body: SafeArea(
         child: Column(children: [
           const BandeOnglets(),
@@ -210,64 +295,73 @@ class _PageNavigateurState extends State<PageNavigateur> {
             listenable: o,
             builder: (context, _) => Container(
               color: c.barre,
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+              padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
               child: Row(children: [
-                _bouton(Icons.arrow_back_rounded, t('Précédent', 'Back'), o.affichage == Affichage.accueil ? null : () => nav.reculer(o)),
-                _bouton(Icons.arrow_forward_rounded, t('Suivant', 'Forward'), o.peutAvancer ? () => nav.avancer(o) : null),
-                _bouton(o.charge ? Icons.close_rounded : Icons.refresh_rounded, o.charge ? t('Arrêter', 'Stop') : t('Actualiser', 'Reload'),
+                _bouton(Icons.arrow_back_rounded, t('Précédent (Alt+←)', 'Back (Alt+←)'), o.affichage == Affichage.accueil ? null : () => nav.reculer(o)),
+                _bouton(Icons.arrow_forward_rounded, t('Suivant (Alt+→)', 'Forward (Alt+→)'), o.peutAvancer ? () => nav.avancer(o) : null),
+                _bouton(o.charge ? Icons.close_rounded : Icons.refresh_rounded, o.charge ? t('Arrêter', 'Stop') : t('Actualiser (Ctrl+R)', 'Reload (Ctrl+R)'),
                     o.affichage == Affichage.accueil ? null : () => nav.recharger(o)),
+                _bouton(Icons.home_outlined, t('Accueil', 'Home'), () => nav.accueil(o)),
                 const SizedBox(width: 6),
-                Expanded(child: _omnibox(o)),
+                Expanded(child: KeyedSubtree(key: _cleOmnibox, child: _omnibox(o))),
                 const SizedBox(width: 6),
                 _menu(o),
               ]),
             ),
           ),
-          _Avancement(o),
-          Expanded(
-            child: Row(children: [
-              _rail(o),
-              Expanded(child: Column(children: [_Bandeau(o), if (_rechercheDans == o) _barreRecherche(), Expanded(child: _contenu()), if (_annonce case final a?) _bandeAnnonce(a)])),
-            ]),
-          ),
+          if (nav.barreFavoris && nav.favoris.isNotEmpty) _barreFavoris(o, c),
+          _Avancement(o, bureau: true),
+          _Bandeau(o, bureau: true),
+          if (_rechercheDans == o) _barreRecherche(),
+          Expanded(child: _contenu()),
+          if (_annonce case final a?) _bandeAnnonce(a),
         ]),
       ),
     );
+    return o.prive ? Theme(data: _themePrive, child: fenetre) : fenetre;
   }
 
-  Widget _rail(Onglet o) {
-    final c = Teintes.de(context);
-    Widget bouton(IconData i, String l, VoidCallback f, {bool actif = false}) => Tooltip(
-          message: l,
-          child: InkWell(
-            onTap: f,
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              width: 76,
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(color: actif ? c.accent.withValues(alpha: .14) : null, borderRadius: BorderRadius.circular(14)),
-              child: Column(children: [
-                Icon(i, size: 22, color: actif ? c.accent : c.discret),
-                const SizedBox(height: 4),
-                Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: actif ? c.accent : c.discret)),
-              ]),
-            ),
-          ),
-        );
-    return Container(
-      width: 92,
-      decoration: BoxDecoration(color: c.barre, border: Border(right: BorderSide(color: c.trait))),
-      child: ListView(padding: const EdgeInsets.all(8), children: [
-        bouton(Icons.home_rounded, t('Accueil', 'Home'), () => nav.accueil(o), actif: o.affichage == Affichage.accueil),
-        bouton(Icons.account_balance_rounded, 'Services', () => ouvrirPanneau(context, Panneau.services)),
-        bouton(Icons.shield_rounded, t('Sécurité', 'Security'), () => ouvrirPanneau(context, Panneau.securite)),
-        bouton(Icons.star_rounded, t('Favoris', 'Bookmarks'), () => ouvrirPanneau(context, Panneau.favoris)),
-        bouton(Icons.history_rounded, t('Historique', 'History'), () => ouvrirPanneau(context, Panneau.historique)),
-        bouton(Icons.download_rounded, t('Fichiers', 'Files'), _telechargements),
-        bouton(Icons.settings_rounded, t('Réglages', 'Settings'), () => ouvrirPanneau(context, Panneau.reglages)),
-      ]),
-    );
-  }
+  Widget _barreFavoris(Onglet o, Teintes c) => Container(
+        height: 32,
+        color: c.barre,
+        padding: const EdgeInsets.only(bottom: 4),
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          children: [
+            for (final f in nav.favoris)
+              Listener(
+                key: ValueKey('favori-${f.url}'),
+                onPointerDown: (e) {
+                  if (e.buttons == kMiddleMouseButton) nav.nouvelOnglet(url: f.url, prive: o.prive);
+                },
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Tooltip(
+                    message: f.url,
+                    waitDuration: const Duration(milliseconds: 700),
+                    child: InkWell(
+                      onTap: () => nav.ouvrir(o, f.url),
+                      borderRadius: BorderRadius.circular(14),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 9),
+                        child: Row(children: [
+                          Pastille(f.url, taille: 16, nue: true, nom: f.titre),
+                          const SizedBox(width: 7),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 150),
+                            child: Text(f.titre.isEmpty ? hoteDe(f.url) : f.titre,
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: c.encre)),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
 
   // ---- Téléphone ----
 
@@ -345,12 +439,16 @@ class _PageNavigateurState extends State<PageNavigateur> {
   // ---- Éléments partagés ----
 
   Widget _bouton(IconData i, String aide, VoidCallback? f, {Color? couleur}) {
-    final c = couleur ?? Teintes.de(context).encre;
-    return IconButton(tooltip: aide, onPressed: f, icon: Icon(i, size: 22, color: f == null ? c.withValues(alpha: .35) : c));
+    final c = couleur ?? _teintes(nav.actif).encre, icone = Icon(i, size: _bureau ? 20 : 22, color: f == null ? c.withValues(alpha: .35) : c);
+    if (!_bureau) return IconButton(tooltip: aide, onPressed: f, icon: icone);
+    return IconButton(
+        tooltip: aide, onPressed: f, icon: icone, padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+        style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap));
   }
 
   Widget _omnibox(Onglet o) {
-    final c = Teintes.de(context);
+    final c = _teintes(o), bureau = _bureau, haut = bureau ? 36.0 : 44.0;
     return ListenableBuilder(
       listenable: o,
       builder: (context, _) {
@@ -365,10 +463,10 @@ class _PageNavigateurState extends State<PageNavigateur> {
         final appuye = page && (couleur != c.discret);
         return Material(
           color: c.champ,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(haut / 2),
           clipBehavior: Clip.antiAlias,
           child: SizedBox(
-            height: 44,
+            height: haut,
             child: Row(children: [
               Semantics(
                 button: page,
@@ -376,16 +474,17 @@ class _PageNavigateurState extends State<PageNavigateur> {
                 excludeSemantics: true,
                 child: InkWell(
                   key: const Key('icone-securite'),
-                  onTap: page ? () => feuilleSite(context, nav, o) : _saisir,
+                  onTap: page ? () => feuilleSite(context, nav, o, ancre: bureau ? _placeOmnibox : null) : _saisir,
                   child: SizedBox(
-                    height: 44,
+                    height: haut,
                     child: Padding(
                       padding: const EdgeInsets.only(left: 14, right: 8),
                       child: Row(children: [
-                        Icon(icone, size: 19, color: couleur),
-                        if (appuye && MediaQuery.sizeOf(context).width > 700) ...[
+                        Icon(icone, size: bureau ? 17 : 19, color: couleur),
+                        if (appuye && bureau) ...[
                           const SizedBox(width: 6),
-                          Text(libelle, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: couleur)),
+                          Text(libelle, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: couleur)),
+                          const SizedBox(width: 4),
                         ],
                       ]),
                     ),
@@ -400,18 +499,20 @@ class _PageNavigateurState extends State<PageNavigateur> {
                     alignment: Alignment.centerLeft,
                     child: adresse.isEmpty
                         ? Text(t('Rechercher ou saisir une adresse', 'Search or type an address'),
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.discret))
-                        : AdresseLisible(adresse),
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: bureau ? 14 : 15, color: c.discret))
+                        : AdresseLisible(adresse, taille: bureau ? 14 : 15),
                   ),
                 ),
               ),
               if (page) ...[
                 IconButton(
+                  key: const Key('etoile'),
+                  visualDensity: bureau ? VisualDensity.compact : null,
                   tooltip: nav.estFavori(o.url) ? t('Retirer des favoris', 'Remove bookmark') : t('Ajouter aux favoris', 'Bookmark'),
                   onPressed: () => nav.basculerFavori(o.url, o.titre),
-                  icon: Icon(nav.estFavori(o.url) ? Icons.star_rounded : Icons.star_outline_rounded, size: 21, color: nav.estFavori(o.url) ? c.accent : c.discret),
+                  icon: Icon(nav.estFavori(o.url) ? Icons.star_rounded : Icons.star_outline_rounded, size: bureau ? 19 : 21, color: nav.estFavori(o.url) ? c.accent : c.discret),
                 ),
-                if (MediaQuery.sizeOf(context).width <= 700)
+                if (!bureau)
                   IconButton(
                     tooltip: o.charge ? t('Arrêter', 'Stop') : t('Actualiser', 'Reload'),
                     onPressed: () => nav.recharger(o),
@@ -436,7 +537,7 @@ class _PageNavigateurState extends State<PageNavigateur> {
       );
 
   Widget _barreRecherche() {
-    final c = Teintes.de(context);
+    final c = _teintes(nav.actif);
     return Container(
       color: c.barre,
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -460,41 +561,56 @@ class _PageNavigateurState extends State<PageNavigateur> {
   }
 
   Widget _menu(Onglet o, {Color? couleur}) {
-    final c = Teintes.de(context);
-    PopupMenuItem<VoidCallback> ligne(IconData i, String l, VoidCallback f, {Widget? fin}) => PopupMenuItem(
+    final c = _teintes(o), bureau = _bureau;
+    PopupMenuItem<VoidCallback> ligne(IconData i, String l, VoidCallback f, {Widget? fin, String? touches}) => PopupMenuItem(
           value: f,
-          child: Row(children: [Icon(i, size: 21, color: c.discret), const SizedBox(width: 14), Expanded(child: Text(l)), ?fin]),
+          height: bureau ? 36 : kMinInteractiveDimension,
+          child: Row(children: [
+            Icon(i, size: bureau ? 18 : 21, color: c.discret),
+            const SizedBox(width: 14),
+            Expanded(child: Text(l, style: bureau ? TextStyle(fontSize: 13.5, fontWeight: FontWeight.w400, color: c.encre) : null)),
+            if (bureau && touches != null) Text(touches, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: c.discret)),
+            ?fin,
+          ]),
         );
     return PopupMenuButton<VoidCallback>(
       key: const Key('menu'),
       tooltip: t('Menu', 'Menu'),
-      icon: Icon(Icons.more_vert_rounded, size: 22, color: couleur ?? c.encre),
-      constraints: const BoxConstraints(minWidth: 280),
+      icon: Icon(Icons.more_vert_rounded, size: bureau ? 20 : 22, color: couleur ?? c.encre),
+      position: bureau ? PopupMenuPosition.under : null,
+      padding: bureau ? EdgeInsets.zero : const EdgeInsets.all(8),
+      shape: bureau ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: c.trait)) : null,
+      constraints: BoxConstraints(minWidth: bureau ? 320 : 280),
       onSelected: (f) => f(),
       itemBuilder: (_) {
         final page = o.affichage == Affichage.page;
         return [
-          ligne(Icons.add_rounded, t('Nouvel onglet', 'New tab'), nav.nouvelOnglet),
-          ligne(Icons.visibility_off_rounded, t('Nouvel onglet privé', 'New private tab'), () => nav.nouvelOnglet(prive: true)),
+          ligne(Icons.add_rounded, t('Nouvel onglet', 'New tab'), nav.nouvelOnglet, touches: 'Ctrl+T'),
+          ligne(Icons.visibility_off_rounded, t('Nouvel onglet privé', 'New private tab'), () => nav.nouvelOnglet(prive: true), touches: t('Ctrl+Maj+N', 'Ctrl+Shift+N')),
+          if (nav.peutRouvrir)
+            ligne(Icons.restore_page_outlined, t('Rouvrir l’onglet fermé', 'Reopen closed tab'), nav.rouvrir, touches: t('Ctrl+Maj+T', 'Ctrl+Shift+T')),
           const PopupMenuDivider(),
           if (page) ...[
-            ligne(Icons.find_in_page_rounded, t('Rechercher dans la page', 'Find in page'), _chercherDansPage),
+            ligne(Icons.find_in_page_rounded, t('Rechercher dans la page', 'Find in page'), _chercherDansPage, touches: 'Ctrl+F'),
+            if (nav.peutTraduire(o)) ligne(Icons.translate_rounded, t('Traduire la page', 'Translate page'), _traduire),
             ligne(nav.estEpingle(o.url) ? Icons.push_pin_rounded : Icons.push_pin_outlined,
                 nav.estEpingle(o.url) ? t('Retirer de l’accueil', 'Remove from home') : t('Épingler à l’accueil', 'Pin to home'),
                 () => nav.estEpingle(o.url) ? nav.desepingler(o.url) : nav.epingler(o.url, o.titre)),
             ligne(Icons.share_rounded, t('Partager', 'Share'), () async {
               if (!await Plateforme.partager(o.url)) _message(Message.telechargementLance, t('Adresse copiée', 'Address copied'));
             }),
+            if (Plateforme.estBureau) ligne(Icons.print_outlined, t('Imprimer ou enregistrer en PDF', 'Print or save as PDF'), _imprimer, touches: 'Ctrl+P'),
             PopupMenuItem(
               enabled: false,
+              height: bureau ? 40 : kMinInteractiveDimension,
               child: ListenableBuilder(
                 listenable: o,
                 builder: (context, _) => Row(children: [
-                  Icon(Icons.zoom_in_rounded, size: 21, color: c.discret),
+                  Icon(Icons.zoom_in_rounded, size: bureau ? 18 : 21, color: c.discret),
                   const SizedBox(width: 14),
-                  Expanded(child: Text('Zoom', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: c.encre))),
+                  Expanded(child: Text('Zoom', maxLines: 1, overflow: TextOverflow.ellipsis, style: bureau ? TextStyle(fontSize: 13.5, fontWeight: FontWeight.w400, color: c.encre) : TextStyle(color: c.encre))),
                   _bouton(Icons.remove_rounded, t('Réduire', 'Zoom out'), o.zoom > 50 ? () => nav.zoomer(o, o.zoom - 10) : null),
-                  Text('${o.zoom} %', style: TextStyle(color: c.encre)),
+                  Text('${o.zoom} %', style: TextStyle(fontSize: bureau ? 13 : null, color: c.encre)),
                   _bouton(Icons.add_rounded, t('Agrandir', 'Zoom in'), o.zoom < 200 ? () => nav.zoomer(o, o.zoom + 10) : null),
                 ]),
               ),
@@ -506,8 +622,11 @@ class _PageNavigateurState extends State<PageNavigateur> {
           ],
           ligne(Icons.account_balance_rounded, t('Services de l’État', 'Government services'), () => ouvrirPanneau(context, Panneau.services)),
           ligne(Icons.star_rounded, t('Favoris', 'Bookmarks'), () => ouvrirPanneau(context, Panneau.favoris)),
-          ligne(Icons.history_rounded, t('Historique', 'History'), () => ouvrirPanneau(context, Panneau.historique)),
-          ligne(Icons.download_rounded, t('Téléchargements', 'Downloads'), _telechargements),
+          if (bureau)
+            ligne(Icons.bookmarks_outlined, t('Barre de favoris', 'Bookmarks bar'), _basculerBarre,
+                touches: t('Ctrl+Maj+B', 'Ctrl+Shift+B'), fin: nav.barreFavoris ? Padding(padding: const EdgeInsets.only(left: 8), child: Icon(Icons.check_rounded, size: 16, color: c.accent)) : null),
+          ligne(Icons.history_rounded, t('Historique', 'History'), () => ouvrirPanneau(context, Panneau.historique), touches: 'Ctrl+H'),
+          ligne(Icons.download_rounded, t('Téléchargements', 'Downloads'), _telechargements, touches: 'Ctrl+J'),
           ligne(Icons.shield_rounded, t('État de la protection', 'Protection status'), () => ouvrirPanneau(context, Panneau.securite)),
           ligne(Icons.settings_rounded, t('Réglages', 'Settings'), () => ouvrirPanneau(context, Panneau.reglages)),
         ];
@@ -544,13 +663,14 @@ class _PageNavigateurState extends State<PageNavigateur> {
 }
 
 class _Avancement extends StatelessWidget {
-  const _Avancement(this.o);
+  const _Avancement(this.o, {this.bureau = false});
   final Onglet o;
+  final bool bureau;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: o,
         builder: (context, _) => SizedBox(
-          height: 3,
+          height: bureau ? 2 : 3,
           child: o.charge
               ? Align(
                   alignment: Alignment.centerLeft,
@@ -560,15 +680,21 @@ class _Avancement extends StatelessWidget {
                     child: const DecoratedBox(decoration: BoxDecoration(gradient: Teintes.signature), child: SizedBox.expand()),
                   ),
                 )
-              : ColoredBox(color: o.prive ? Teintes.cadrePrive : Teintes.de(context).barre),
+              : bureau
+                  ? DecoratedBox(
+                      decoration: BoxDecoration(color: Teintes.de(context).barre, border: Border(bottom: BorderSide(color: Teintes.de(context).trait))))
+                  : ColoredBox(color: o.prive ? Teintes.cadrePrive : Teintes.de(context).barre),
         ),
       );
 }
 
 /// Bandeau hors de la page : service officiel, ou site ouvert malgré l'alerte.
 class _Bandeau extends StatelessWidget {
-  const _Bandeau(this.o);
+  const _Bandeau(this.o, {this.bureau = false});
   final Onglet o;
+
+  /// Sur grand écran, la barre d'adresse dit déjà « Service officiel ».
+  final bool bureau;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: o,
@@ -576,7 +702,8 @@ class _Bandeau extends StatelessWidget {
           final nav = PorteeNav.de(context), c = Teintes.de(context), a = o.analyse;
           if (a == null) return const SizedBox.shrink();
           final risque = a.verdict == Verdict.fraude || a.verdict == Verdict.suspect;
-          final service = a.verdict == Verdict.officiel && !o.estHttp ? nav.garde.service(a.officiel) : null;
+          final service = !bureau && a.verdict == Verdict.officiel && !o.estHttp ? nav.garde.service(a.officiel) : null;
+          if (!risque && o.originale != null) return _BandeTraduction(o);
           if (!risque && service == null) return const SizedBox.shrink();
           final couleur = risque ? c.danger : c.sur;
           return Material(
@@ -602,4 +729,38 @@ class _Bandeau extends StatelessWidget {
           );
         },
       );
+}
+
+class _BandeTraduction extends StatelessWidget {
+  const _BandeTraduction(this.o);
+  final Onglet o;
+  @override
+  Widget build(BuildContext context) {
+    final c = Teintes.de(context);
+    return Container(
+      color: Color.alphaBlend(c.accent.withValues(alpha: .1), c.barre),
+      padding: const EdgeInsets.only(left: 16, right: 8),
+      child: Row(children: [
+        Icon(Icons.translate_rounded, size: 18, color: c.accent),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(t('Traduite par Google : n’y saisissez pas de mot de passe', 'Translated by Google: do not type passwords here'),
+              maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.encre)),
+        ),
+        TextButton(onPressed: () => PorteeNav.de(context).voirOriginal(o), child: Text(t('Voir l’original', 'Show original'))),
+      ]),
+    );
+  }
+}
+
+/// Ctrl + une touche désignée par sa place sur le clavier.
+class _TouchePhysique extends ShortcutActivator {
+  const _TouchePhysique(this.touche);
+  final PhysicalKeyboardKey touche;
+
+  @override
+  bool accepts(KeyEvent e, HardwareKeyboard k) =>
+      e is KeyDownEvent && e.physicalKey == touche && k.isControlPressed && !k.isShiftPressed && !k.isAltPressed;
+  @override
+  String debugDescribeKeys() => 'Ctrl + ${touche.debugName}';
 }

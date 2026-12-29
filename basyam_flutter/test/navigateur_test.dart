@@ -212,6 +212,36 @@ void main() {
     expect(const DemandeTelechargement('', 'Facture.PDF.apk').executable, isTrue);
   });
 
+  test('traduire, voir l’original, onglet privé exclu', () async {
+    final n = creer()..aller('https://lefaso.net/a?b=1');
+    await attendre();
+    n.traduire(n.actif, 'dyu');
+    await attendre();
+    expect(n.actif.url, 'https://translate.google.com/translate?sl=auto&tl=dyu&u=https%3A%2F%2Flefaso.net%2Fa%3Fb%3D1');
+    expect((n.actif.originale, c.m['traduction']), ('https://lefaso.net/a?b=1', 'dyu'));
+    n.voirOriginal(n.actif);
+    await attendre();
+    expect((n.actif.url, n.actif.originale), ('https://lefaso.net/a?b=1', null));
+    final p = n.nouvelOnglet(prive: true, url: 'https://lefaso.net');
+    await attendre();
+    n.traduire(p, 'en');
+    expect((n.peutTraduire(p), p.url), (false, 'https://lefaso.net'));
+  });
+
+  test('rouvrir un onglet fermé, jamais un privé', () async {
+    final n = creer()..aller('https://lefaso.net');
+    await attendre();
+    n.fermer(n.nouvelOnglet(prive: true, url: 'https://secret.bf'));
+    expect(n.peutRouvrir, isFalse);
+    n.nouvelOnglet(url: 'https://ujkz.bf');
+    await attendre();
+    n.fermerAutres(n.actif);
+    expect(n.onglets.single.url, 'https://ujkz.bf');
+    n.rouvrir();
+    await attendre();
+    expect((n.onglets.length, n.actif.url, n.peutRouvrir), (2, 'https://lefaso.net', false));
+  });
+
   test('nom de fichier reçu du serveur', () {
     for (final (brut, attendu) in [
       ('../../.bashrc', 'bashrc'), (r'..\..\a.exe', 'a.exe'), ('CON.txt', '_CON.txt'), ('fdp\u202Eexe.pdf', 'fdp_exe.pdf'),

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../navigateur.dart';
@@ -18,69 +19,159 @@ class BandeOnglets extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final nav = PorteeNav.de(context), c = Teintes.de(context), prive = nav.actif.prive;
-    final encre = prive ? Colors.white : c.encre;
+    final liste = nav.onglets;
     return Container(
-      height: 44,
+      height: 42,
       color: prive ? Teintes.cadrePrive : c.cadre,
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+      padding: const EdgeInsets.only(top: 6),
       child: Row(children: [
         Flexible(
           child: LayoutBuilder(builder: (context, k) {
-            final l = (k.maxWidth / nav.onglets.length).clamp(96.0, 230.0);
+            final l = ((k.maxWidth - 2 * _FormeOnglet.pied) / liste.length).clamp(88.0, 240.0);
             return ListView(
               scrollDirection: Axis.horizontal,
               shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(horizontal: _FormeOnglet.pied),
               children: [
-                for (final o in nav.onglets)
-                  SizedBox(key: ValueKey(o.id), width: l, child: _Onglet(o: o, actif: o == nav.actif, encre: encre)),
+                for (final (i, o) in liste.indexed)
+                  SizedBox(
+                    key: ValueKey(o.id),
+                    width: l,
+                    child: _Onglet(
+                      o: o,
+                      actif: o == nav.actif,
+                      // Comme dans Chrome : pas de trait au bord de l'onglet actif.
+                      trait: o != nav.actif && (i + 1 == liste.length || liste[i + 1] != nav.actif),
+                    ),
+                  ),
               ],
             );
           }),
         ),
-        IconButton(
-            tooltip: t('Nouvel onglet', 'New tab'), onPressed: () => nav.nouvelOnglet(prive: prive),
-            icon: Icon(Icons.add_rounded, size: 20, color: encre)),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6, right: 8),
+          child: IconButton(
+              tooltip: t('Nouvel onglet (Ctrl+T)', 'New tab (Ctrl+T)'),
+              onPressed: () => nav.nouvelOnglet(prive: prive),
+              constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+              padding: EdgeInsets.zero,
+              style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              icon: Icon(Icons.add_rounded, size: 20, color: c.encre)),
+        ),
       ]),
     );
   }
 }
 
+/// Onglet actif : coins arrondis en haut, pieds évasés qui rejoignent la barre.
+class _FormeOnglet extends CustomPainter {
+  const _FormeOnglet(this.couleur);
+  final Color couleur;
+  static const pied = 9.0, coin = Radius.circular(10), base = Radius.circular(pied);
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final l = s.width, h = s.height;
+    canvas.drawPath(
+        Path()
+          ..moveTo(-pied, h)
+          ..arcToPoint(Offset(0, h - pied), radius: base, clockwise: false)
+          ..lineTo(0, 10)
+          ..arcToPoint(const Offset(10, 0), radius: coin)
+          ..lineTo(l - 10, 0)
+          ..arcToPoint(Offset(l, 10), radius: coin)
+          ..lineTo(l, h - pied)
+          ..arcToPoint(Offset(l + pied, h), radius: base, clockwise: false)
+          ..close(),
+        Paint()..color = couleur);
+  }
+
+  @override
+  bool shouldRepaint(_FormeOnglet a) => a.couleur != couleur;
+}
+
 class _Onglet extends StatelessWidget {
-  const _Onglet({required this.o, required this.actif, required this.encre});
+  const _Onglet({required this.o, required this.actif, required this.trait});
   final Onglet o;
-  final bool actif;
-  final Color encre;
+  final bool actif, trait;
   @override
   Widget build(BuildContext context) {
     final nav = PorteeNav.de(context), c = Teintes.de(context);
     return ListenableBuilder(
       listenable: o,
-      builder: (context, _) => Material(
-        color: actif ? c.barre : Colors.transparent,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => nav.activer(o),
-          child: Row(children: [
-            const SizedBox(width: 12),
-            if (o.charge)
-              SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2, color: actif ? c.accent : encre))
-            else if (!o.prive && o.affichage == Affichage.page)
-              Pastille(o.url, taille: 20)
-            else
-              Icon(o.prive ? Icons.visibility_off_rounded : signalSecurite(o, c).$1, size: 15, color: actif ? c.discret : encre),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(titreOnglet(o),
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: actif ? c.encre : encre)),
+      builder: (context, _) => Listener(
+        // Clic du milieu : fermer l'onglet.
+        onPointerDown: (e) {
+          if (e.buttons == kMiddleMouseButton) nav.fermer(o);
+        },
+        child: CustomPaint(
+          painter: actif ? _FormeOnglet(c.barre) : null,
+          child: Stack(fit: StackFit.expand, children: [
+            if (trait) Positioned(right: 0, top: 8, bottom: 14, child: Container(width: 1, color: c.discret.withValues(alpha: .45))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 0, 2, 6),
+              child: Material(
+                type: MaterialType.transparency,
+                child: Tooltip(
+                  message: titreOnglet(o),
+                  waitDuration: const Duration(milliseconds: 700),
+                  child: InkWell(
+                    onTap: () => nav.activer(o),
+                    onSecondaryTapUp: (d) => _menu(context, nav, d.globalPosition),
+                    borderRadius: BorderRadius.circular(8),
+                    hoverColor: actif ? Colors.transparent : c.encre.withValues(alpha: .08),
+                    child: Row(children: [
+                      const SizedBox(width: 10),
+                      SizedBox.square(dimension: 16, child: _signe(c)),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(titreOnglet(o),
+                            maxLines: 1, overflow: TextOverflow.fade, softWrap: false, style: TextStyle(fontSize: 12.5, color: c.encre)),
+                      ),
+                      IconButton(
+                          tooltip: t('Fermer l’onglet', 'Close tab'),
+                          onPressed: () => nav.fermer(o),
+                          constraints: const BoxConstraints.tightFor(width: 22, height: 22),
+                          padding: EdgeInsets.zero,
+                          style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                          icon: Icon(Icons.close_rounded, size: 15, color: c.discret)),
+                      const SizedBox(width: 5),
+                    ]),
+                  ),
+                ),
+              ),
             ),
-            IconButton(
-                tooltip: t('Fermer l’onglet', 'Close tab'), onPressed: () => nav.fermer(o), iconSize: 15,
-                visualDensity: VisualDensity.compact, icon: Icon(Icons.close_rounded, color: actif ? c.discret : encre)),
           ]),
         ),
       ),
     );
+  }
+
+  Future<void> _menu(BuildContext context, Navigateur nav, Offset p) async {
+    final zone = Overlay.of(context).context.size!;
+    PopupMenuItem<VoidCallback> ligne(String l, VoidCallback f, {bool actif = true}) =>
+        PopupMenuItem(value: f, enabled: actif, height: 36, child: Text(l, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w400)));
+    final f = await showMenu<VoidCallback>(
+      context: context,
+      position: RelativeRect.fromLTRB(p.dx, p.dy, zone.width - p.dx, zone.height - p.dy),
+      items: [
+        ligne(t('Nouvel onglet', 'New tab'), () => nav.nouvelOnglet(prive: o.prive)),
+        ligne(t('Dupliquer', 'Duplicate'), () => nav.nouvelOnglet(url: o.url, prive: o.prive), actif: o.url.isNotEmpty),
+        ligne(t('Rouvrir l’onglet fermé', 'Reopen closed tab'), nav.rouvrir, actif: nav.peutRouvrir),
+        const PopupMenuDivider(),
+        ligne(t('Fermer', 'Close'), () => nav.fermer(o)),
+        ligne(t('Fermer les autres onglets', 'Close other tabs'), () => nav.fermerAutres(o), actif: nav.onglets.length > 1),
+      ],
+    );
+    f?.call();
+  }
+
+  Widget _signe(Teintes c) {
+    if (o.charge) return Padding(padding: const EdgeInsets.all(1), child: CircularProgressIndicator(strokeWidth: 2, color: c.accent));
+    if (o.affichage == Affichage.page && !o.prive) return Pastille(o.url, taille: 16, nue: true);
+    if (o.affichage == Affichage.accueil && !o.prive) return Image.asset('assets/logo_fox.png', filterQuality: FilterQuality.medium);
+    final (icone, couleur, _) = signalSecurite(o, c);
+    return Icon(o.prive ? Icons.visibility_off_rounded : icone, size: 16, color: o.prive ? c.discret : couleur);
   }
 }
 

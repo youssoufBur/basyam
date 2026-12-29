@@ -15,63 +15,98 @@ class PageAccueil extends StatelessWidget {
   Widget build(BuildContext context) {
     final nav = PorteeNav.de(context), c = Teintes.de(context);
     if (onglet.prive) return _Prive(surRecherche: surRecherche);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: c.ciel)),
-      child: LayoutBuilder(builder: (context, k) {
-        final large = k.maxWidth > 700;
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(20, large ? 56 : 28, 20, 32),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                _Marque(large: large),
-                SizedBox(height: large ? 32 : 24),
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 620),
-                    child: CadreRecherche(
-                      hauteur: 58,
-                      child: Semantics(
-                        button: true,
-                        child: InkWell(
-                          key: const Key('recherche-accueil'),
-                          onTap: surRecherche,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: Row(children: [
-                              Icon(Icons.search_rounded, color: c.accent),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Text(t('Rechercher ou saisir une adresse', 'Search or type an address'),
-                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, color: c.discret)),
-                              ),
-                            ]),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 620), child: _Raccourcis(onglet: onglet))),
-                const SizedBox(height: 20),
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 620),
-                    child: _AccesAnnuaire(nombre: nav.listes.services.length),
-                  ),
-                ),
-                const SizedBox(height: 28),
-                _EtatProtection(nav: nav),
-              ]),
+    return LayoutBuilder(builder: (context, k) {
+      final large = k.maxWidth > 700;
+      Widget centre(Widget enfant, double l) => Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: l), child: enfant));
+      return DecoratedBox(
+        decoration: large
+            ? BoxDecoration(color: c.page)
+            : BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: c.ciel)),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(20, large ? (k.maxHeight * .13).clamp(24.0, 150.0) : 28, 20, 32),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _Marque(large: large),
+            SizedBox(height: large ? 30 : 24),
+            centre(_Recherche(large: large, surRecherche: surRecherche), large ? 600 : 620),
+            SizedBox(height: large ? 26 : 24),
+            centre(_Raccourcis(onglet: onglet), 620),
+            const SizedBox(height: 20),
+            if (large)
+              Center(
+                child: Wrap(alignment: WrapAlignment.center, spacing: 6, runSpacing: 6, children: [
+                  _Lien(
+                      key: const Key('acces-annuaire'), icone: Icons.account_balance_rounded, couleur: c.sur,
+                      texte: t('Services de l’État', 'Government services'), panneau: Panneau.services),
+                  _Lien(
+                      key: const Key('acces-protection'), icone: Icons.verified_user_outlined, couleur: c.accent,
+                      texte: t('Protection contre les faux sites active', 'Fake site protection is on'), panneau: Panneau.securite),
+                ]),
+              )
+            else ...[
+              centre(_AccesAnnuaire(nombre: nav.listes.services.length), 620),
+              const SizedBox(height: 28),
+              centre(_EtatProtection(nav: nav), 720),
+            ],
+          ]),
+        ),
+      );
+    });
+  }
+}
+
+/// Champ de recherche : dégradé Basyam sur téléphone, sobre sur grand écran.
+class _Recherche extends StatelessWidget {
+  const _Recherche({required this.large, required this.surRecherche});
+  final bool large;
+  final VoidCallback surRecherche;
+  @override
+  Widget build(BuildContext context) {
+    final c = Teintes.de(context);
+    final champ = Semantics(
+      button: true,
+      child: InkWell(
+        key: const Key('recherche-accueil'),
+        onTap: surRecherche,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Row(children: [
+            Icon(Icons.search_rounded, color: large ? c.discret : c.accent),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(t('Rechercher ou saisir une adresse', 'Search or type an address'),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: large ? 15 : 16, color: c.discret)),
             ),
-          ),
-        );
-      }),
+          ]),
+        ),
+      ),
+    );
+    if (!large) return CadreRecherche(hauteur: 58, child: champ);
+    return Container(
+      height: 50,
+      decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(25), boxShadow: const [BoxShadow(color: Color(0x1F1C2033), blurRadius: 10, offset: Offset(0, 2))]),
+      child: Material(
+        color: c.barre,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25), side: BorderSide(color: c.trait)),
+        clipBehavior: Clip.antiAlias,
+        child: champ,
+      ),
     );
   }
+}
+
+class _Lien extends StatelessWidget {
+  const _Lien({super.key, required this.icone, required this.couleur, required this.texte, required this.panneau});
+  final IconData icone;
+  final Color couleur;
+  final String texte;
+  final Panneau panneau;
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+        onPressed: () => ouvrirPanneau(context, panneau),
+        icon: Icon(icone, size: 17, color: couleur),
+        label: Text(texte, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Teintes.de(context).discret)),
+      );
 }
 
 class _Marque extends StatelessWidget {
@@ -83,13 +118,13 @@ class _Marque extends StatelessWidget {
     final nom = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       FittedBox(
           child: Text('Basyam',
-              style: TextStyle(fontSize: large ? 48 : 36, height: 1.05, fontWeight: FontWeight.w800, letterSpacing: -1.2, color: c.encre))),
-      Text(t('Naviguez, explorez, protégez', 'Browse, explore, stay safe'),
-          style: TextStyle(fontSize: large ? 16 : 14, color: c.discret)),
+              style: TextStyle(fontSize: large ? 44 : 36, height: 1.05, fontWeight: FontWeight.w800, letterSpacing: -1.2, color: c.encre))),
+      if (!large) Text(t('Naviguez, explorez, protégez', 'Browse, explore, stay safe'),
+          style: TextStyle(fontSize: 14, color: c.discret)),
     ]);
     return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-      Image.asset('assets/logo_fox.png', width: large ? 104 : 76, height: large ? 104 : 76, filterQuality: FilterQuality.medium),
-      SizedBox(width: large ? 20 : 14),
+      Image.asset('assets/logo_fox.png', width: large ? 72 : 76, height: large ? 72 : 76, filterQuality: FilterQuality.medium),
+      const SizedBox(width: 14),
       Flexible(child: nom),
     ]);
   }
@@ -166,6 +201,7 @@ class _Raccourcis extends StatelessWidget {
               texte: r.titre,
               surTouche: () => nav.ouvrir(onglet, r.url),
               surAppuiLong: () => _options(context, nav, r),
+              surClicDroit: (p) => _menu(context, nav, r, p),
             ),
           ),
         SizedBox(
@@ -184,6 +220,21 @@ class _Raccourcis extends StatelessWidget {
         ),
       ]);
     });
+  }
+
+  Future<void> _menu(BuildContext context, Navigateur nav, Raccourci r, Offset p) async {
+    final zone = Overlay.of(context).context.size!;
+    PopupMenuItem<VoidCallback> ligne(String l, VoidCallback f) => PopupMenuItem(value: f, height: 36, child: Text(l, style: const TextStyle(fontSize: 13.5)));
+    final f = await showMenu<VoidCallback>(
+      context: context,
+      position: RelativeRect.fromLTRB(p.dx, p.dy, zone.width - p.dx, zone.height - p.dy),
+      items: [
+        ligne(t('Ouvrir dans un nouvel onglet', 'Open in new tab'), () => nav.nouvelOnglet(url: r.url)),
+        ligne(r.epingle ? t('Ne plus épingler', 'Unpin') : t('Épingler', 'Pin'), () => r.epingle ? nav.desepingler(r.url) : nav.epingler(r.url, r.titre)),
+        ligne(t('Retirer de l’accueil', 'Remove from home'), () => nav.retirerRaccourci(r)),
+      ],
+    );
+    f?.call();
   }
 
   void _options(BuildContext context, Navigateur nav, Raccourci r) => showModalBottomSheet<void>(
@@ -286,16 +337,17 @@ class _DialogueAjoutState extends State<_DialogueAjout> {
 }
 
 class _Case extends StatelessWidget {
-  const _Case({super.key, required this.image, required this.texte, required this.surTouche, this.surAppuiLong});
+  const _Case({super.key, required this.image, required this.texte, required this.surTouche, this.surAppuiLong, this.surClicDroit});
   final Widget image;
   final String texte;
   final VoidCallback surTouche;
   final VoidCallback? surAppuiLong;
+  final void Function(Offset)? surClicDroit;
   @override
   Widget build(BuildContext context) => InkWell(
         onTap: surTouche,
         onLongPress: surAppuiLong,
-        onSecondaryTap: surAppuiLong,
+        onSecondaryTapUp: surClicDroit == null ? null : (d) => surClicDroit!(d.globalPosition),
         borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),

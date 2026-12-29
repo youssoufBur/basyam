@@ -56,6 +56,9 @@ class FauxMoteur implements MoteurWeb {
   Future<String?> enteteLogos() async => '<link rel="icon" sizes="192x192" href="logo.png">';
   @override
   Future<void> gelerFormulaires() async => gele = true;
+  int impressions = 0;
+  @override
+  Future<void> imprimer() async => impressions++;
   @override
   Future<void> bloquer({required bool traceurs, required Iterable<String> interdits}) async => this.traceurs = traceurs;
   @override

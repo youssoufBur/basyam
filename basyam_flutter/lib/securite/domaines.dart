@@ -20,6 +20,34 @@ String hoteDe(String adresse) {
   return uri == null ? '' : normaliserHote(uri.host);
 }
 
+/// Adresse d'origine d'une page traduite par Google, ou null.
+///
+/// Google sert `https://www.a-b.bf/x` sous `https://www-a--b-bf.translate.goog/x` :
+/// c'est le site d'origine qu'il faut contrôler, pas l'adresse de traduction.
+String? originaleTraduction(String adresse) {
+  final uri = Uri.tryParse(adresse);
+  if (uri == null) return null;
+  final hote = uri.host.toLowerCase();
+  if (hote == 'translate.google.com' && uri.path == '/translate') {
+    final u = _parametres(uri)?['u'];
+    return u == null || u.isEmpty ? null : u.contains('://') ? u : 'https://$u';
+  }
+  const suffixe = '.translate.goog';
+  if (!hote.endsWith(suffixe)) return null;
+  final code = hote.substring(0, hote.length - suffixe.length);
+  final origine = code.replaceAll('--', '\u0000').replaceAll('-', '.').replaceAll('\u0000', '-');
+  final reste = uri.query.split('&').where((p) => p.isNotEmpty && !p.startsWith('_x_tr_')).join('&');
+  return 'https://$origine${uri.path}${reste.isEmpty ? '' : '?$reste'}';
+}
+
+Map<String, String>? _parametres(Uri u) {
+  try {
+    return u.queryParameters;
+  } catch (_) {
+    return null; // Encodage invalide.
+  }
+}
+
 String normaliserHote(String hote) {
   var h = hote.trim();
   if (h.contains('%')) {

@@ -91,6 +91,9 @@ class Onglet extends ChangeNotifier implements EcouteurMoteur {
   /// Analyse du site affiché (jamais du texte saisi).
   Analyse? get analyse => affichage == Affichage.page && url.isNotEmpty ? _nav.garde.analyser(url) : null;
 
+  /// Adresse d'origine si la page affichée est une traduction.
+  String? get originale => affichage == Affichage.page ? originaleTraduction(url) : null;
+
   void _maj() {
     if (!_detruit) notifyListeners();
   }
@@ -287,6 +290,9 @@ class Navigateur extends ChangeNotifier {
     recherche = _coffre.lire('recherche') ?? 'Google';
     if (!moteursRecherche.containsKey(recherche)) recherche = 'Google';
     bloquerTraceurs = _coffre.lire('traceurs') != 'non';
+    barreFavoris = _coffre.lire('barre_favoris') != 'non';
+    langueTraduction = _coffre.lire('traduction') ?? langue;
+    if (!languesTraduction.containsKey(langueTraduction)) langueTraduction = 'fr';
     garde = Garde(this.listes, modeStrict: _coffre.lire('strict') == 'oui', valides: _liste('valides').whereType<String>().toSet());
     historique.addAll(_liste('basyam_history').map(Visite.lire).nonNulls);
     favoris.addAll(_liste('favoris').map(Visite.lire).nonNulls);
@@ -317,8 +323,12 @@ class Navigateur extends ChangeNotifier {
   final epingles = <Visite>[];
   final _masques = <String>{};
   late final Icones? icones;
-  late String langue, theme, recherche;
-  late bool bloquerTraceurs;
+  late String langue, theme, recherche, langueTraduction;
+
+  /// Adresses des derniers onglets fermés, le plus récent à la fin. Jamais les
+  /// onglets privés, et rien n'est écrit sur le disque.
+  final _fermes = <String>[];
+  late bool bloquerTraceurs, barreFavoris;
   int _id = 0, _actif = 0, _horloge = 0;
   Timer? _sauvegarde, _synchro;
 
@@ -528,6 +538,20 @@ class Navigateur extends ChangeNotifier {
 
   void avancer(Onglet o) => o.moteur?.avancer();
 
+  /// Une page privée ou non chiffrée n'est jamais envoyée au traducteur.
+  bool peutTraduire(Onglet o) => o.affichage == Affichage.page && !o.prive && o.url.startsWith('https://');
+
+  void traduire(Onglet o, String vers) {
+    if (!peutTraduire(o) || !languesTraduction.containsKey(vers)) return;
+    _ecrire('traduction', langueTraduction = vers);
+    final page = o.originale ?? o.url;
+    ouvrir(o, 'https://translate.google.com/translate?sl=auto&tl=$vers&u=${Uri.encodeQueryComponent(page)}');
+  }
+
+  void voirOriginal(Onglet o) {
+    if (o.originale case final u?) ouvrir(o, u);
+  }
+
   /// Abandonne le site signalé et revient à la page précédente ou à l'accueil.
   void quitterAlerte(Onglet o) {
     final alerteAvantChargement = o.moteur != null &&
@@ -630,9 +654,25 @@ class Navigateur extends ChangeNotifier {
     _apresChangement();
   }
 
+  bool get peutRouvrir => _fermes.isNotEmpty;
+
+  void rouvrir() {
+    if (_fermes.isNotEmpty) nouvelOnglet(url: _fermes.removeLast());
+  }
+
+  void fermerAutres(Onglet garde) {
+    for (final o in onglets.where((o) => o != garde).toList()) {
+      fermer(o);
+    }
+  }
+
   void fermer(Onglet o) {
     final i = onglets.indexOf(o);
     if (i < 0) return;
+    if (!o.prive && o.url.isNotEmpty) {
+      _fermes.add(o.url);
+      if (_fermes.length > 20) _fermes.removeAt(0);
+    }
     onglets.removeAt(i);
     if (onglets.isEmpty) onglets.add(Onglet(this, _id++));
     if (i < _actif || _actif >= onglets.length) _actif = (_actif - 1).clamp(0, onglets.length - 1);
@@ -783,6 +823,7 @@ class Navigateur extends ChangeNotifier {
       historique.clear();
       _ecrire('basyam_history', '[]');
     }
+    if (historiqueAussi) _fermes.clear();
     if (historiqueAussi || cache) await icones?.effacer();
     await fabrique.effacer(cookies: cookies, cache: cache);
     notifyListeners();
@@ -792,10 +833,11 @@ class Navigateur extends ChangeNotifier {
 
   void _ecrire(String cle, String valeur) => _coffre.ecrire(cle, valeur);
 
-  void regler({String? langue, String? theme, String? recherche, bool? traceurs, bool? strict}) {
+  void regler({String? langue, String? theme, String? recherche, bool? traceurs, bool? strict, bool? barreFavoris}) {
     if (langue != null) _ecrire('basyam_lang', this.langue = langue);
     if (theme != null) _ecrire('basyam_theme', this.theme = theme);
     if (recherche != null) _ecrire('recherche', this.recherche = recherche);
+    if (barreFavoris != null) _ecrire('barre_favoris', (this.barreFavoris = barreFavoris) ? 'oui' : 'non');
     if (strict != null) {
       garde.modeStrict = strict;
       _ecrire('strict', strict ? 'oui' : 'non');
@@ -820,3 +862,9 @@ String sansAccent(String s) {
   }
   return b.toString();
 }
+
+/// Langues proposées pour traduire une page (codes de Google Traduction).
+const languesTraduction = {
+  'fr': 'Français', 'en': 'English', 'dyu': 'Dioula', 'ff': 'Fulfulde', 'ha': 'Hausa', 'ar': 'العربية',
+  'es': 'Español', 'pt': 'Português', 'de': 'Deutsch', 'zh-CN': '中文', 'tr': 'Türkçe', 'ru': 'Русский',
+};

@@ -1,7 +1,7 @@
 name: basyam
 description: Basyam, navigateur souverain du Burkina Faso
 publish_to: none
-version: 2.2.0+18
+version: 2.3.0+19
 environment:
   sdk: ">=3.9.0 <4.0.0"
 dependencies:
