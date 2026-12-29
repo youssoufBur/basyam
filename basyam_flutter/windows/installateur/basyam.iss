@@ -64,9 +64,11 @@ Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"
 Filename: "{app}\basyam.exe"; Description: "{cm:LaunchProgram,Basyam}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+const
+  Cle = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
 function WebView2Absent: Boolean;
 var V: String;
-const Cle = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
 begin
   Result := not ((RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\' + Cle, 'pv', V) and (V <> '') and (V <> '0.0.0.0'))
     or (RegQueryStringValue(HKCU, 'Software\' + Cle, 'pv', V) and (V <> '') and (V <> '0.0.0.0')));
