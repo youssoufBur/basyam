@@ -1,0 +1,73 @@
+# Clés privées Ed25519 — NE JAMAIS COMMITER
+cle_privee_*.pem
+*.pem
+
+# Base de données SQLite
+*.sqlite3
+db.sqlite3
+
+# Environnement Python
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+/env/lib/
+/env/lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Rust
+noyau_rust/target/
+**/*.rs.bk
+*.pdb
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Fichiers de configuration sensibles
+.env
+.env.local
+
+# Clés de publication Android
+cle.properties
+*.jks
+*.keystore
+
+# Outils et fichiers produits : ne pas versionner
+flutter_sdk/
+linux-sysroot/
+linux-debs/
+.rustup/
+.cargo/
+.pub-cache/
+.gradle/
+.gradle-home/
+.dart_tool/
+*.apk
+_sauvegarde_*/

@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=Basyam
+GenericName=Navigateur Web
+Comment=Navigateur souverain du Burkina Faso
+Exec=basyam %u
+Icon=basyam
+Terminal=false
+StartupNotify=true
+StartupWMClass=bf.eliteit.basyam
+Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+Actions=nouvel-onglet;prive;
+
+[Desktop Action nouvel-onglet]
+Name=Nouvel onglet
+Exec=basyam --new-window
+
+[Desktop Action prive]
+Name=Nouvel onglet privé
+Exec=basyam --private-window

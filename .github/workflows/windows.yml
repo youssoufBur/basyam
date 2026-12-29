@@ -1,0 +1,31 @@
+name: Basyam Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: basyam_flutter
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.4
+          channel: stable
+      - run: flutter pub get
+      - run: flutter test test/securite_test.dart
+      - run: choco install innosetup --no-progress -y
+      - run: ./windows/installateur/compiler.ps1
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: basyam-windows
+          path: basyam_flutter/build/installateur/*
+          if-no-files-found: error

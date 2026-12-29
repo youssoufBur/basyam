@@ -1,0 +1,23 @@
+name: basyam
+description: Basyam, navigateur souverain du Burkina Faso
+publish_to: none
+version: 2.2.0+18
+environment:
+  sdk: ">=3.9.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  crypto: ^3.0.6
+  shared_preferences: ^2.3.0
+  webview_all: ^1.5.6
+  webview_all_android: ^1.5.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/
